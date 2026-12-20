@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">Live Voice Translator</string>
+    <string name="tab_conversation">Conversation</string>
+    <string name="tab_call">Internet Call</string>
+    <string name="info_limits_title">How It Works &amp; Limits</string>
+    <string name="person_a_label">Person A speaks</string>
+    <string name="person_b_label">Person B speaks</string>
+    <string name="my_language_label">Your language</string>
+    <string name="start_session">Start Session</string>
+    <string name="end_session">End Session</string>
+    <string name="end_call">End Call</string>
+    <string name="mic_active">MIC ACTIVE</string>
+    <string name="mic_paused_speaking">SPEAKING</string>
+    <string name="mic_off">MIC OFF</string>
+    <string name="swap_languages">Swap languages</string>
+    <string name="create_call">Create Call</string>
+    <string name="join_call">Join Call</string>
+    <string name="room_code_label">Call code</string>
+    <string name="room_code_hint">6-character code</string>
+    <string name="copy_code">Copy</string>
+    <string name="code_copied">Call code copied</string>
+    <string name="share_code">Share</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="call_auth_title">Free Internet Voice Calls</string>
+    <string name="call_auth_desc">Sign in with Google to create or join a private room. Call signaling uses Firebase Firestore free tier and WebRTC peer-to-peer STUN.</string>
+    <string name="permission_mic_title">Microphone access required</string>
+    <string name="permission_mic_desc">Live Voice Translator listens automatically during active sessions and releases the microphone immediately when you tap End.</string>
+    <string name="grant_permission">Allow Microphone</string>
+    <string name="open_settings">Open Settings</string>
+</resources>

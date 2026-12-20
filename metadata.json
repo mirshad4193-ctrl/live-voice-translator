@@ -1,0 +1,6 @@
+{
+  "name": "Live Voice Translator",
+  "description": "Automatic two-way voice translator with hands-free face-to-face conversation and WebRTC internet voice calls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

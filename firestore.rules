@@ -1,0 +1,168 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLangTag(tag) {
+      return tag is string && tag.size() >= 2 && tag.size() <= 16;
+    }
+
+    function isValidParticipants(list) {
+      return list is list &&
+             list.size() >= 1 &&
+             list.size() <= 2 &&
+             list[0] is string &&
+             list[0].size() >= 1 &&
+             list[0].size() <= 128 &&
+             (list.size() == 1 || (list[1] is string && list[1].size() >= 1 && list[1].size() <= 128 && list[1] != list[0]));
+    }
+
+    function isValidCallRoom(data) {
+      return data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             (!('guestUid' in data) || (data.guestUid is string && data.guestUid.size() >= 1 && data.guestUid.size() <= 128)) &&
+             isValidParticipants(data.participantUids) &&
+             isValidLangTag(data.hostLanguage) &&
+             (!('guestLanguage' in data) || isValidLangTag(data.guestLanguage)) &&
+             data.status in ['waiting', 'connecting', 'active', 'ended'] &&
+             (!('offerSdp' in data) || (data.offerSdp is string && data.offerSdp.size() <= 16000)) &&
+             (!('offerType' in data) || data.offerType == 'offer') &&
+             (!('answerSdp' in data) || (data.answerSdp is string && data.answerSdp.size() <= 16000)) &&
+             (!('answerType' in data) || data.answerType == 'answer') &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidIceCandidate(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.role in ['offer', 'answer'] &&
+             isValidParticipants(data.participantUids) &&
+             data.sdpMid is string && data.sdpMid.size() <= 64 &&
+             data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 16 &&
+             data.candidate is string && data.candidate.size() >= 1 && data.candidate.size() <= 2048 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCallTurn(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             isValidParticipants(data.participantUids) &&
+             isValidLangTag(data.sourceLanguage) &&
+             isValidLangTag(data.targetLanguage) &&
+             data.originalText is string && data.originalText.size() >= 1 && data.originalText.size() <= 1000 &&
+             data.translatedText is string && data.translatedText.size() >= 1 && data.translatedText.size() <= 1000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isGuestJoinAction() {
+      return existing().status == 'waiting' &&
+             !('guestUid' in existing()) &&
+             request.auth.uid != existing().hostUid &&
+             incoming().guestUid == request.auth.uid &&
+             incoming().participantUids == [existing().hostUid, request.auth.uid] &&
+             incoming().status == 'connecting' &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['guestUid', 'guestLanguage', 'participantUids', 'status', 'updatedAt']);
+    }
+
+    function isParticipantSignalAction() {
+      return request.auth.uid in existing().participantUids &&
+             incoming().participantUids == existing().participantUids &&
+             (!('guestUid' in existing()) || incoming().guestUid == existing().guestUid) &&
+             incoming().status in ['waiting', 'connecting', 'active'] &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['offerSdp', 'offerType', 'answerSdp', 'answerType', 'status', 'hostLanguage', 'guestLanguage', 'updatedAt']);
+    }
+
+    function isParticipantEndAction() {
+      return request.auth.uid in existing().participantUids &&
+             incoming().status == 'ended' &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    match /call_rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId) &&
+                    (existing().status == 'waiting' || request.auth.uid in existing().participantUids);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidCallRoom(incoming()) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().participantUids == [request.auth.uid] &&
+                       incoming().status == 'waiting' &&
+                       !('guestUid' in incoming()) &&
+                       incoming().createdAt <= request.time &&
+                       incoming().keys().hasAll(['hostUid', 'participantUids', 'hostLanguage', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['hostUid', 'guestUid', 'participantUids', 'hostLanguage', 'guestLanguage', 'status', 'offerSdp', 'offerType', 'answerSdp', 'answerType', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidCallRoom(incoming()) &&
+                       existing().status != 'ended' &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isGuestJoinAction() || isParticipantSignalAction() || isParticipantEndAction());
+
+      allow delete: if isSignedIn() && isValidId(roomId) && request.auth.uid == existing().hostUid;
+
+      match /candidates/{candidateId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(candidateId) &&
+                      request.auth.uid in existing().participantUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(candidateId) &&
+                         isValidIceCandidate(incoming()) &&
+                         incoming().senderUid == request.auth.uid &&
+                         request.auth.uid in incoming().participantUids &&
+                         incoming().keys().hasAll(['senderUid', 'role', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderUid', 'role', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
+                         exists(/databases/$(database)/documents/call_rooms/$(roomId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/call_rooms/$(roomId)).data.participantUids;
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(candidateId) &&
+                         request.auth.uid in existing().participantUids;
+      }
+
+      match /turns/{turnId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(turnId) &&
+                      request.auth.uid in existing().participantUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(turnId) &&
+                         isValidCallTurn(incoming()) &&
+                         incoming().senderUid == request.auth.uid &&
+                         request.auth.uid in incoming().participantUids &&
+                         incoming().keys().hasAll(['senderUid', 'participantUids', 'sourceLanguage', 'targetLanguage', 'originalText', 'translatedText', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderUid', 'participantUids', 'sourceLanguage', 'targetLanguage', 'originalText', 'translatedText', 'createdAt']) &&
+                         exists(/databases/$(database)/documents/call_rooms/$(roomId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/call_rooms/$(roomId)).data.participantUids;
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(turnId) &&
+                         request.auth.uid in existing().participantUids;
+      }
+    }
+  }
+}

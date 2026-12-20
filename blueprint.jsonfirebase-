@@ -1,0 +1,68 @@
+{
+  "entities": {
+    "CallRoom": {
+      "title": "CallRoom",
+      "description": "WebRTC signaling room for two-way translated internet voice calls.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "description": "Firebase Auth UID of the call host." },
+        "guestUid": { "type": "string", "description": "Firebase Auth UID of the joining peer." },
+        "participantUids": { "type": "array", "description": "Bounded array (max 2) of participant UIDs." },
+        "hostLanguage": { "type": "string", "description": "BCP-47 language tag chosen by the host." },
+        "guestLanguage": { "type": "string", "description": "BCP-47 language tag chosen by the guest." },
+        "status": { "type": "string", "enum": ["waiting", "connecting", "active", "ended"] },
+        "offerSdp": { "type": "string", "description": "WebRTC SDP offer text." },
+        "offerType": { "type": "string", "enum": ["offer"] },
+        "answerSdp": { "type": "string", "description": "WebRTC SDP answer text." },
+        "answerType": { "type": "string", "enum": ["answer"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated on mutations." }
+      },
+      "required": ["hostUid", "participantUids", "hostLanguage", "status", "createdAt", "updatedAt"]
+    },
+    "IceCandidate": {
+      "title": "IceCandidate",
+      "description": "WebRTC ICE candidate exchanged between call participants.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "description": "UID of the peer who generated the candidate." },
+        "role": { "type": "string", "enum": ["offer", "answer"] },
+        "participantUids": { "type": "array", "description": "Denormalized participant UIDs (max 2)." },
+        "sdpMid": { "type": "string", "description": "SDP media stream identifier." },
+        "sdpMLineIndex": { "type": "integer", "description": "SDP media line index." },
+        "candidate": { "type": "string", "description": "ICE candidate string." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on creation." }
+      },
+      "required": ["senderUid", "role", "participantUids", "sdpMid", "sdpMLineIndex", "candidate", "createdAt"]
+    },
+    "CallTurn": {
+      "title": "CallTurn",
+      "description": "Translated speech turn relayed between participants during an active internet call.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "description": "UID of the speaker." },
+        "participantUids": { "type": "array", "description": "Denormalized participant UIDs (max 2)." },
+        "sourceLanguage": { "type": "string", "description": "BCP-47 source language tag." },
+        "targetLanguage": { "type": "string", "description": "BCP-47 target language tag." },
+        "originalText": { "type": "string", "description": "Recognized original speech text." },
+        "translatedText": { "type": "string", "description": "Translated speech text." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on creation." }
+      },
+      "required": ["senderUid", "participantUids", "sourceLanguage", "targetLanguage", "originalText", "translatedText", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/call_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/CallRoom" },
+      "description": "Signaling rooms keyed by 6-character alphanumeric room code."
+    },
+    "/call_rooms/{roomId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/IceCandidate" },
+      "description": "Trickle ICE candidates for a call room."
+    },
+    "/call_rooms/{roomId}/turns/{turnId}": {
+      "schema": { "$ref": "#/entities/CallTurn" },
+      "description": "Real-time translated speech turns for a call room."
+    }
+  }
+}
